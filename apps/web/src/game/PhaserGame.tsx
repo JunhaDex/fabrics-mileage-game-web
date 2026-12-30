@@ -5,9 +5,20 @@ import * as Phaser from 'phaser';
 import { createRandomGame, type Config } from '@mileage/rules';
 import { assetLoads, tintSvg, type Load, type Manifest, type Theme } from './assets';
 import { BoardScene } from './BoardScene';
-import { EventBus, HUD_EVENT, type Hud } from './EventBus';
+import { EventBus, HUD_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
+import { TOOLS, type Tool } from './reasons';
 
 const DATA = '/data/';
+
+// 거절 이유를 보여 주는 시간(밀리초).
+const TOAST_MS = 2000;
+
+const TOOL_NAMES: Record<Tool, string> = {
+  road: '도로',
+  erase: '지우기',
+  roundabout: '회전교차로',
+  overpass: '고가도로',
+};
 
 async function json<T>(path: string): Promise<T> {
   const res = await fetch(DATA + path);
@@ -35,15 +46,26 @@ async function prepare(loads: Load[], theme: Theme): Promise<{ loads: Load[]; ur
 export default function PhaserGame() {
   const parent = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Hud | null>(null);
-  const [ink, setInk] = useState<string | undefined>(undefined);
+  const [colors, setColors] = useState<{ ink: string; white: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tool, setTool] = useState<Tool>('road');
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
 
   useEffect(() => {
     let game: Phaser.Game | null = null;
     let urls: string[] = [];
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let n = 0;
     const onHud = (h: Hud) => setHud(h);
+    const onReject = (text: string) => {
+      n += 1;
+      setToast({ text, n });
+      clearTimeout(timer);
+      timer = setTimeout(() => setToast(null), TOAST_MS);
+    };
     EventBus.on(HUD_EVENT, onHud);
+    EventBus.on(REJECT_EVENT, onReject);
 
     (async () => {
       const [config, theme, manifest] = await Promise.all([
@@ -55,7 +77,7 @@ export default function PhaserGame() {
       const prepared = await prepare(assetLoads(manifest, theme, `${DATA}assets/`), theme);
       urls = prepared.urls;
       if (cancelled || !parent.current) return;
-      setInk(String(theme.misc.ink));
+      setColors({ ink: String(theme.misc.ink), white: String(theme.misc.white) });
       // 화면 방향은 판을 만들 때 한 번만 정한다 (SPEC 2절).
       const portrait = window.innerHeight > window.innerWidth;
       const seed = Math.floor(Math.random() * 0x7fffffff);
@@ -65,6 +87,8 @@ export default function PhaserGame() {
         parent: parent.current,
         backgroundColor: String(theme.misc.white),
         scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+        // 두 손가락 확대를 위해 마우스 외에 손가락 둘 이상을 받는다.
+        input: { activePointers: 3 },
         scene: [new BoardScene({ config, theme, manifest, game: board, loads: prepared.loads })],
       });
     })().catch((e: unknown) => {
@@ -73,19 +97,26 @@ export default function PhaserGame() {
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       EventBus.off(HUD_EVENT, onHud);
+      EventBus.off(REJECT_EVENT, onReject);
       game?.destroy(true);
       for (const u of urls) URL.revokeObjectURL(u);
     };
   }, []);
 
+  const pick = (t: Tool) => {
+    setTool(t);
+    EventBus.emit(TOOL_EVENT, t);
+  };
+
   return (
-    <div className="relative h-dvh w-full overflow-hidden">
+    <div className="relative h-dvh w-full touch-none select-none overflow-hidden">
       <div ref={parent} className="absolute inset-0" />
       {hud && (
         <div
           className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium tabular-nums"
-          style={{ color: ink }}
+          style={{ color: colors?.ink }}
           aria-live="polite"
         >
           <span>점수 {hud.score}</span>
@@ -96,6 +127,41 @@ export default function PhaserGame() {
           <span>고가도로 {hud.inventory.overpasses}</span>
         </div>
       )}
+      {colors && (
+        <div
+          role="toolbar"
+          aria-label="도구"
+          className="absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto flex w-max gap-1 rounded-full border p-1 text-sm font-medium"
+          style={{ borderColor: colors.ink, background: colors.white, color: colors.ink }}
+        >
+          {TOOLS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={tool === t}
+              onClick={() => pick(t)}
+              className="min-h-11 rounded-full px-4 motion-safe:transition-colors"
+              style={tool === t ? { background: colors.ink, color: colors.white } : undefined}
+            >
+              {TOOL_NAMES[t]}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        aria-live="assertive"
+        className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center text-sm font-medium"
+      >
+        {toast && colors && (
+          <span
+            key={toast.n}
+            className="rounded-full px-4 py-2"
+            style={{ background: colors.ink, color: colors.white }}
+          >
+            {toast.text}
+          </span>
+        )}
+      </div>
       {error && (
         <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-sm">
           {error}

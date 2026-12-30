@@ -1,18 +1,37 @@
 import * as Phaser from 'phaser';
-import { advance, snapshot, type Cell, type Config, type Game, type Snapshot } from '@mileage/rules';
-import { fitBoard, parseColor, planSlot, siteSlots, type CellRect, type Load, type Manifest, type Plan, type Theme } from './assets';
-import { EventBus, HUD_EVENT, type Hud } from './EventBus';
+import { advance, command, snapshot, type Cell, type Command, type Config, type Game, type Snapshot } from '@mileage/rules';
+import { parseColor, planSlot, siteSlots, type CellRect, type Load, type Manifest, type Plan, type Theme } from './assets';
+import { clampCam, edgeMarker, fitCam, panCam, toScreen, toWorld, zoomCam, type Cam, type Point } from './camera';
+import { EventBus, HUD_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
+import { idle, pointerCancel, pointerDown, pointerMove, pointerUp, wheel, type Action, type Gesture, type PointerIn } from './gesture';
+import { runAll, type Tool } from './reasons';
+import { boardMap, extendStroke, finishStroke, freshCells, line, startStroke, strokeCommands, type Stroke } from './stroke';
 
 export type BoardData = { config: Config; theme: Theme; manifest: Manifest; game: Game; loads: Load[] };
 
 type G = Phaser.GameObjects.Graphics;
 
 // 그리는 순서. 값이 클수록 위에 그린다.
-const LAYERS = ['ground', 'lots', 'roads', 'over', 'shadows', 'bodies', 'marks', 'cars', 'trains', 'locked'] as const;
+const LAYERS = ['ground', 'lots', 'roads', 'over', 'shadows', 'bodies', 'marks', 'cars', 'trains', 'preview', 'locked', 'edge'] as const;
 type Layer = (typeof LAYERS)[number];
 
 // 한 번에 넘길 시간의 최대값(초). 탭을 오래 비웠다 돌아와도 판이 한꺼번에 흐르지 않게 한다.
 const MAX_FRAME = 0.25;
+
+// 확대가 목표에 다가가는 빠르기(초당 남은 차이의 비율). 움직임 줄이기가 켜져 있으면 바로 맞춘다.
+const ZOOM_EASE = 12;
+// 가장자리 표시의 반지름과 화면 끝에서 떨어진 거리(픽셀).
+const EDGE_R = 14;
+const EDGE_MARGIN = 26;
+// 경고와 가장자리 표시가 깜빡이는 주기(초).
+const BLINK = 1;
+
+// 진행 중인 도구 동작.
+type Work =
+  | { kind: 'road'; stroke: Stroke }
+  | { kind: 'erase'; cells: Cell[]; last: Cell }
+  | { kind: 'roundabout'; at: Cell }
+  | { kind: 'overpass'; from: Cell; to: Cell };
 
 function hash(seed: number, x: number, y: number): number {
   let h = (seed ^ Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1)) >>> 0;
@@ -29,6 +48,16 @@ export class BoardScene extends Phaser.Scene {
   private colors = new Map<string, { color: number; alpha: number }>();
   private hud = '';
   private board = { w: 0, h: 0 };
+  // cam은 목표, shown은 지금 그리는 화면이다. 휠 확대만 shown이 cam을 따라가고 나머지는 바로 맞춘다.
+  private cam: Cam = { zoom: 1, cx: 0, cy: 0 };
+  private shown: Cam = { zoom: 1, cx: 0, cy: 0 };
+  private zoomAt: Point = { x: 0, y: 0 };
+  private gesture: Gesture = idle;
+  private tool: Tool = 'road';
+  private work: Work | null = null;
+  private last: Snapshot | null = null;
+  private reduced = false;
+  private clock = 0;
 
   constructor(data: BoardData) {
     super('board');
@@ -49,27 +78,254 @@ export class BoardScene extends Phaser.Scene {
       this.g[name] = this.add.graphics().setDepth(depth * 10);
     });
     const s = snapshot(this.data0.game);
+    this.last = s;
     this.board = s.size;
-    this.fit();
+    this.cam = fitCam(this.view(), this.board);
+    this.shown = { ...this.cam };
+    this.applyCam();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this));
+
+    // 움직임 줄이기 설정을 따른다 (SPEC 8절).
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotion = () => {
+      this.reduced = motion.matches;
+    };
+    onMotion();
+    motion.addEventListener('change', onMotion);
+
+    this.input.mouse?.disableContextMenu();
+    const pin = (p: Phaser.Input.Pointer): PointerIn => ({ id: p.id, x: p.x, y: p.y, button: p.button, touch: p.wasTouch });
+    const I = Phaser.Input.Events;
+    this.input.on(I.POINTER_DOWN, (p: Phaser.Input.Pointer) => this.feed(pointerDown(this.gesture, pin(p))));
+    this.input.on(I.POINTER_MOVE, (p: Phaser.Input.Pointer) => this.feed(pointerMove(this.gesture, pin(p))));
+    this.input.on(I.POINTER_UP, (p: Phaser.Input.Pointer) => this.feed(pointerUp(this.gesture, pin(p))));
+    this.input.on(I.POINTER_UP_OUTSIDE, (p: Phaser.Input.Pointer) => this.feed(pointerUp(this.gesture, pin(p))));
+    this.input.on(I.GAME_OUT, () => {
+      // 버튼을 누른 채 창 밖으로 나가면 그리던 것을 버린다.
+      if (this.gesture.mode !== 'idle' && !this.input.activePointer.isDown) this.feed(pointerCancel(this.gesture));
+    });
+    this.input.on(I.POINTER_WHEEL, (p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => this.act(wheel(dy, p.x, p.y)));
+
+    const onTool = (t: Tool) => {
+      this.tool = t;
+      this.work = null;
+    };
+    EventBus.on(TOOL_EVENT, onTool);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this);
+      motion.removeEventListener('change', onMotion);
+      EventBus.off(TOOL_EVENT, onTool);
+    });
+  }
+
+  private view() {
+    return { w: this.scale.width, h: this.scale.height };
   }
 
   private fit() {
+    this.cam = clampCam(this.cam, this.view(), this.board);
+    this.shown = clampCam(this.shown, this.view(), this.board);
+    this.applyCam();
+  }
+
+  private applyCam() {
     const cam = this.cameras.main;
-    const { cell } = fitBoard({ w: this.scale.width, h: this.scale.height }, this.board);
-    cam.setZoom(cell);
-    cam.centerOn(this.board.w / 2, this.board.h / 2);
+    cam.setZoom(this.shown.zoom);
+    cam.centerOn(this.shown.cx, this.shown.cy);
+  }
+
+  // 화면 좌표 아래의 칸.
+  private cellAt(x: number, y: number): Cell {
+    const w = toWorld(this.shown, this.view(), { x, y });
+    return [Math.floor(w.x), Math.floor(w.y)];
+  }
+
+  private feed([g, actions]: [Gesture, Action[]]) {
+    this.gesture = g;
+    for (const a of actions) this.act(a);
+  }
+
+  private act(a: Action) {
+    const view = this.view();
+    switch (a.type) {
+      case 'pan':
+        // 손가락을 따라가는 이동은 바로 맞춘다.
+        this.cam = panCam(this.cam, view, this.board, a.dx, a.dy);
+        this.shown = panCam(this.shown, view, this.board, a.dx, a.dy);
+        break;
+      case 'zoom':
+        this.cam = zoomCam(this.cam, view, this.board, a.factor, a);
+        this.zoomAt = { x: a.x, y: a.y };
+        // 두 손가락 확대는 손가락을 따라가야 하므로 바로 맞춘다.
+        if (this.reduced || this.gesture.mode === 'pinch') this.shown = { ...this.cam };
+        break;
+      case 'cancel':
+        this.work = null;
+        break;
+      case 'start':
+        this.begin(this.cellAt(a.x, a.y), a.erase);
+        break;
+      case 'move':
+        this.drag(this.cellAt(a.x, a.y));
+        break;
+      case 'end':
+        this.drag(this.cellAt(a.x, a.y));
+        this.commit();
+        break;
+    }
+    this.applyCam();
+  }
+
+  private map() {
+    const s = this.last ?? snapshot(this.data0.game);
+    const p = s.players[0];
+    return boardMap({ size: s.size, houses: p.houses, sites: p.sites, roundabouts: p.roundabouts });
+  }
+
+  private begin(cell: Cell, erase: boolean) {
+    const tool = erase ? 'erase' : this.tool;
+    if (tool === 'road') this.work = { kind: 'road', stroke: startStroke(this.map(), cell) };
+    else if (tool === 'erase') this.work = { kind: 'erase', cells: [cell], last: cell };
+    else if (tool === 'roundabout') this.work = { kind: 'roundabout', at: cell };
+    else this.work = { kind: 'overpass', from: cell, to: cell };
+  }
+
+  private drag(cell: Cell) {
+    const w = this.work;
+    if (!w) return;
+    if (w.kind === 'road') w.stroke = extendStroke(this.map(), w.stroke, cell);
+    else if (w.kind === 'erase') {
+      // 포인터가 칸을 건너뛰어도 지나간 칸을 모두 지운다.
+      for (const c of line(w.last, cell).slice(1)) if (!w.cells.some((d) => d[0] === c[0] && d[1] === c[1])) w.cells.push(c);
+      w.last = cell;
+    } else if (w.kind === 'roundabout') w.at = cell;
+    else w.to = cell;
+  }
+
+  private commit() {
+    const w = this.work;
+    this.work = null;
+    if (!w) return;
+    let cmds: Command[] = [];
+    if (w.kind === 'road') cmds = strokeCommands(finishStroke(this.map(), w.stroke));
+    else if (w.kind === 'erase') cmds = w.cells.map((at) => ({ type: 'erase', at }));
+    else if (w.kind === 'roundabout') cmds = [{ type: 'roundabout', at: w.at }];
+    else if (w.from[0] !== w.to[0] || w.from[1] !== w.to[1]) cmds = [{ type: 'overpass', from: w.from, to: w.to }];
+    const text = runAll(cmds, (c) => command(this.data0.game, 0, c));
+    if (text) EventBus.emit(REJECT_EVENT, text);
   }
 
   update(_time: number, delta: number) {
-    advance(this.data0.game, Math.min(delta / 1000, MAX_FRAME));
+    const dt = delta / 1000;
+    this.clock += dt;
+    advance(this.data0.game, Math.min(dt, MAX_FRAME));
+    if (this.shown.zoom !== this.cam.zoom) {
+      const k = this.reduced ? 1 : 1 - Math.exp(-ZOOM_EASE * dt);
+      const zoom = this.shown.zoom + (this.cam.zoom - this.shown.zoom) * k;
+      this.shown = Math.abs(zoom - this.cam.zoom) < 1e-3 ? { ...this.cam } : zoomCam(this.shown, this.view(), this.board, zoom / this.shown.zoom, this.zoomAt);
+      this.applyCam();
+    }
     const s = snapshot(this.data0.game);
+    this.last = s;
     for (const name of LAYERS) this.g[name].clear();
     for (let i = 0; i < this.used; i++) this.pool[i].setVisible(false);
     this.used = 0;
     this.draw(s);
+    this.drawPreview(s);
+    this.drawEdges(s);
     this.emitHud(s);
+  }
+
+  // 깜빡임의 밝기. 움직임 줄이기가 켜져 있으면 늘 1이다.
+  private blink(): number {
+    if (this.reduced) return 1;
+    return 0.6 + 0.4 * (0.5 + 0.5 * Math.cos((this.clock / BLINK) * Phaser.Math.TAU));
+  }
+
+  // 그리는 중인 도로, 지울 칸, 놓을 회전교차로와 고가도로.
+  private drawPreview(s: Snapshot) {
+    const w = this.work;
+    if (!w) return;
+    const { theme } = this.data0;
+    const road = theme.road;
+    const misc = theme.misc;
+    const g = this.g.preview;
+    const width = Number(road.width);
+    const p = s.players[0];
+    if (w.kind === 'road') {
+      const roads = new Set(p.roads.map(([x, y]) => `${x},${y}`));
+      const fresh = freshCells(this.map(), w.stroke, roads);
+      // 자원보다 많이 그린 칸은 경고 색으로 보여 준다.
+      const short = new Set(fresh.slice(p.inventory.roads).map(([x, y]) => `${x},${y}`));
+      this.line(g, width, road.color, 0.55);
+      for (const [a, b] of w.stroke.links) g.lineBetween(a[0] + 0.5, a[1] + 0.5, b[0] + 0.5, b[1] + 0.5);
+      for (const [x, y] of fresh) {
+        this.fill(g, short.has(`${x},${y}`) ? misc.alert : road.color, short.has(`${x},${y}`) ? 0.8 : 0.55);
+        g.fillCircle(x + 0.5, y + 0.5, width / 2);
+      }
+    } else if (w.kind === 'erase') {
+      this.fill(g, road.closing, 0.45);
+      for (const [x, y] of w.cells) g.fillRect(x + 0.1, y + 0.1, 0.8, 0.8);
+    } else if (w.kind === 'roundabout') {
+      const [x, y] = w.at;
+      this.line(g, 0.08, misc.ink, 0.6);
+      g.strokeRect(x - 1, y - 1, 3, 3);
+      this.line(g, width, road.color, 0.55);
+      g.strokeCircle(x + 0.5, y + 0.5, 1);
+    } else {
+      const { from: a, to: b } = w;
+      this.line(g, width, road.overpass, 0.6);
+      g.lineBetween(a[0] + 0.5, a[1] + 0.5, b[0] + 0.5, b[1] + 0.5);
+      this.fill(g, road.overpass, 0.6);
+      for (const c of [a, b]) g.fillCircle(c[0] + 0.5, c[1] + 0.5, width / 2);
+    }
+  }
+
+  // 화면 밖에서 경고가 차오르는 건물을 화면 가장자리에 표시한다 (SPEC 8절).
+  private drawEdges(s: Snapshot) {
+    const { theme, config } = this.data0;
+    const misc = theme.misc;
+    const p = s.players[0];
+    const view = this.view();
+    const g = this.g.edge;
+    const z = this.shown.zoom;
+    const seen = new Map<number, number>();
+    for (const b of p.buildings) {
+      const site = p.sites[b.site];
+      if (!site) continue;
+      const half = seen.get(b.site) ?? 0;
+      seen.set(b.site, half + 1);
+      if (b.warning <= 0) continue;
+      const cx = site.kind === 'double' ? site.x + (half + 0.5) * (site.w / 2) : site.x + site.w / 2;
+      const at = toScreen(this.shown, view, { x: cx, y: site.y + site.h / 2 });
+      const m = edgeMarker(view, at, EDGE_MARGIN);
+      if (!m) continue;
+      const warn = Math.max(0, Math.min(1, b.warning / config.rules.graceTime));
+      const w = toWorld(this.shown, view, m);
+      const r = EDGE_R / z;
+      // 건물 쪽을 가리키는 뾰족한 끝.
+      const tip = { x: w.x + Math.cos(m.angle) * r * 1.6, y: w.y + Math.sin(m.angle) * r * 1.6 };
+      const side = Math.PI / 2;
+      this.fill(g, misc.alert, this.blink());
+      g.fillTriangle(
+        tip.x,
+        tip.y,
+        w.x + Math.cos(m.angle + side) * r * 0.8,
+        w.y + Math.sin(m.angle + side) * r * 0.8,
+        w.x + Math.cos(m.angle - side) * r * 0.8,
+        w.y + Math.sin(m.angle - side) * r * 0.8,
+      );
+      this.fill(g, misc.white);
+      g.fillCircle(w.x, w.y, r);
+      this.fill(g, misc.alert, 0.85);
+      g.beginPath();
+      g.slice(w.x, w.y, r, -Math.PI / 2, -Math.PI / 2 + warn * Phaser.Math.TAU, false);
+      g.fillPath();
+      this.line(g, 2 / z, misc.alert);
+      g.strokeCircle(w.x, w.y, r);
+      this.typeMark('edge', b.type, w.x, w.y, r * 0.5, String(theme.types[b.type]?.dark ?? misc.ink));
+    }
   }
 
   private emitHud(s: Snapshot) {
@@ -410,7 +666,7 @@ export class BoardScene extends Phaser.Scene {
         g.fillCircle(sign.x, sign.y, r);
       });
       if (warn > 0) {
-        this.fill(mg, misc.alert, 0.85);
+        this.fill(mg, misc.alert, 0.85 * this.blink());
         mg.beginPath();
         mg.slice(sign.x, sign.y, r, -Math.PI / 2, -Math.PI / 2 + warn * Phaser.Math.TAU, false);
         mg.fillPath();
