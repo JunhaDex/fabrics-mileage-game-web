@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# data/의 복사본 (scripts/copy-data.mjs)
+/public/data/
