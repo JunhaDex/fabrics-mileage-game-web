@@ -1,14 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import * as Phaser from 'phaser';
 import { createRandomGame, type Config } from '@mileage/rules';
 import { assetLoads, tintSvg, type Load, type Manifest, type Theme } from './assets';
 import { BoardScene } from './BoardScene';
+import { applyEdits, readEdits, type Edits, type Json } from './debugConfig';
+import { loadEditsRaw } from './debugStorage';
 import { EventBus, HUD_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
 import { TOOLS, type Tool } from './reasons';
 
 const DATA = '/data/';
+
+// 디버그 패널은 개발 서버에서 늘 넣고, 운영 빌드에서는 NEXT_PUBLIC_DEBUG_PANEL=1로 빌드할 때만 넣는다 (SPEC 12절).
+// 값은 빌드할 때 박히므로 꺼진 빌드에는 패널 코드가 들어가지 않는다.
+const DEBUG = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_DEBUG_PANEL === '1';
+const DebugPanel = DEBUG ? dynamic(() => import('./DebugPanel'), { ssr: false }) : null;
 
 // 거절 이유를 보여 주는 시간(밀리초).
 const TOAST_MS = 2000;
@@ -50,6 +58,12 @@ export default function PhaserGame() {
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('road');
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  // 판 번호. 바뀌면 판을 새로 만든다.
+  const [run, setRun] = useState(0);
+  const [seed, setSeed] = useState<number | null>(null);
+  // 파일의 설정과 디버그 패널에서 고친 값.
+  const [base, setBase] = useState<Json | null>(null);
+  const [edits, setEdits] = useState<Edits>({});
 
   useEffect(() => {
     let game: Phaser.Game | null = null;
@@ -68,11 +82,17 @@ export default function PhaserGame() {
     EventBus.on(REJECT_EVENT, onReject);
 
     (async () => {
-      const [config, theme, manifest] = await Promise.all([
+      const [file, theme, manifest] = await Promise.all([
         json<Config>('config.json'),
         json<Theme>('theme.json'),
         json<Manifest>('assets/manifest.json'),
       ]);
+      // 고친 값은 판을 만들 때 읽으므로 다음 판부터 적용된다 (SPEC 12절).
+      const saved = DEBUG ? readEdits(loadEditsRaw(), file as unknown as Json) : {};
+      const config = applyEdits(file, saved);
+      if (cancelled) return;
+      setBase(file as unknown as Json);
+      setEdits(saved);
       const grid = config.map ? (await json<{ grid: string[] }>(`maps/${config.map}.json`)).grid : undefined;
       const prepared = await prepare(assetLoads(manifest, theme, `${DATA}assets/`), theme);
       urls = prepared.urls;
@@ -81,6 +101,7 @@ export default function PhaserGame() {
       // 화면 방향은 판을 만들 때 한 번만 정한다 (SPEC 2절).
       const portrait = window.innerHeight > window.innerWidth;
       const seed = Math.floor(Math.random() * 0x7fffffff);
+      setSeed(seed);
       const board = createRandomGame(config, { seed, portrait, grid });
       game = new Phaser.Game({
         type: Phaser.AUTO,
@@ -103,11 +124,19 @@ export default function PhaserGame() {
       game?.destroy(true);
       for (const u of urls) URL.revokeObjectURL(u);
     };
-  }, []);
+  }, [run]);
 
   const pick = (t: Tool) => {
     setTool(t);
     EventBus.emit(TOOL_EVENT, t);
+  };
+
+  // 새 판은 기본 도구인 도로로 시작한다.
+  const restart = () => {
+    setHud(null);
+    setToast(null);
+    setTool('road');
+    setRun((r) => r + 1);
   };
 
   return (
@@ -162,6 +191,9 @@ export default function PhaserGame() {
           </span>
         )}
       </div>
+      {DebugPanel && base && colors && (
+        <DebugPanel base={base} edits={edits} seed={seed} colors={colors} onEdits={setEdits} onRestart={restart} />
+      )}
       {error && (
         <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-sm">
           {error}
