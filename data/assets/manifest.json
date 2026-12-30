@@ -1,0 +1,439 @@
+{
+  "unit": 100,
+  "note": "box는 칸 단위의 [왼쪽, 위, 가로, 세로]이고 원점은 놓이는 칸의 왼쪽 위다. file이 null이면 코드가 theme.json의 색으로 그린다.",
+  "slots": {
+    "house": {
+      "label": "집",
+      "file": "house.svg",
+      "box": [
+        -0.2,
+        -0.2,
+        1.4,
+        1.3
+      ],
+      "tint": true,
+      "mark": [
+        0.36,
+        0.56,
+        0.11
+      ],
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "house-shadow": {
+      "label": "집 그림자",
+      "file": "house-shadow.svg",
+      "box": [
+        0,
+        0,
+        1.4,
+        1.4
+      ],
+      "note": "불투명하게 그리면 흐리게 표시된다"
+    },
+    "building-office": {
+      "label": "작은 건물: 회사",
+      "file": "building-office.svg",
+      "box": [
+        -0.2,
+        -0.3,
+        2.4,
+        2.4
+      ],
+      "tint": true,
+      "sign": [
+        0.86,
+        0.62
+      ],
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "building-store": {
+      "label": "작은 건물: 상점",
+      "file": "building-store.svg",
+      "box": [
+        -0.2,
+        -0.3,
+        2.4,
+        2.4
+      ],
+      "tint": true,
+      "sign": [
+        0.86,
+        0.62
+      ],
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "building-mall": {
+      "label": "큰 건물: 쇼핑센터",
+      "file": "building-mall.svg",
+      "box": [
+        -0.3,
+        -0.5,
+        2.5,
+        2.6
+      ],
+      "tint": true,
+      "sign": [
+        0.785,
+        0.46
+      ],
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "building-station": {
+      "label": "기차역",
+      "file": "building-station.svg",
+      "box": [
+        -0.2,
+        -0.2,
+        3.4,
+        1.3
+      ],
+      "tint": true,
+      "sign": [
+        0.62,
+        0.3
+      ],
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "building-small-shadow": {
+      "label": "작은 건물 그림자",
+      "file": "building-small-shadow.svg",
+      "box": [
+        0,
+        0.2,
+        2.5,
+        2.3
+      ]
+    },
+    "building-mall-shadow": {
+      "label": "큰 건물 그림자",
+      "file": "building-mall-shadow.svg",
+      "box": [
+        0,
+        0.2,
+        2.7,
+        2.5
+      ]
+    },
+    "building-station-shadow": {
+      "label": "기차역 그림자",
+      "file": "building-station-shadow.svg",
+      "box": [
+        0,
+        0.2,
+        3.4,
+        1.3
+      ]
+    },
+    "lot-small": {
+      "label": "터와 주차장 2×3칸",
+      "file": "lot-small.svg",
+      "box": [
+        0,
+        0,
+        2,
+        3
+      ]
+    },
+    "lot-double": {
+      "label": "터와 주차장 4×3칸",
+      "file": "lot-double.svg",
+      "box": [
+        0,
+        0,
+        4,
+        3
+      ]
+    },
+    "lot-station": {
+      "label": "역 터 3×2칸(주차장 아래)",
+      "file": "lot-station.svg",
+      "box": [
+        0,
+        0,
+        3,
+        2
+      ]
+    },
+    "lot-station-flip": {
+      "label": "역 터 3×2칸(주차장 위)",
+      "file": "lot-station-flip.svg",
+      "box": [
+        0,
+        0,
+        3,
+        2
+      ]
+    },
+    "car": {
+      "label": "자동차(오른쪽을 본 모습)",
+      "file": "car.svg",
+      "box": [
+        -0.25,
+        -0.15,
+        0.5,
+        0.3
+      ],
+      "tint": true,
+      "note": "기준색(동그라미 색)으로 그리면 유형마다 색이 바뀐다"
+    },
+    "car-rider": {
+      "label": "태운 사람 표시",
+      "file": "car-rider.svg",
+      "box": [
+        -0.25,
+        -0.15,
+        0.5,
+        0.3
+      ]
+    },
+    "car-shadow": {
+      "label": "자동차 그림자",
+      "file": "car-shadow.svg",
+      "box": [
+        -0.25,
+        -0.15,
+        0.5,
+        0.3
+      ]
+    },
+    "person-0": {
+      "label": "기다리는 사람 1",
+      "file": "person-0.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "person-1": {
+      "label": "기다리는 사람 2",
+      "file": "person-1.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "person-2": {
+      "label": "기다리는 사람 3",
+      "file": "person-2.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "person-3": {
+      "label": "기다리는 사람 4",
+      "file": "person-3.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "person-4": {
+      "label": "기다리는 사람 5",
+      "file": "person-4.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "person-hot": {
+      "label": "한도를 넘은 사람",
+      "file": "person-hot.svg",
+      "box": [
+        -0.15,
+        -0.35,
+        0.4,
+        0.5
+      ]
+    },
+    "tree-0": {
+      "label": "나무 1",
+      "file": "tree-0.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "tree-1": {
+      "label": "나무 2",
+      "file": "tree-1.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "tree-2": {
+      "label": "나무 3",
+      "file": "tree-2.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "tree-3": {
+      "label": "나무 4",
+      "file": "tree-3.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "tree-4": {
+      "label": "나무 5",
+      "file": "tree-4.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "tree-5": {
+      "label": "나무 6",
+      "file": "tree-5.svg",
+      "box": [
+        -0.1,
+        -0.1,
+        1.3,
+        1.3
+      ]
+    },
+    "train": {
+      "label": "열차(오른쪽 끝이 머리)",
+      "file": "train.svg",
+      "box": [
+        -5.6,
+        -0.6,
+        5.9,
+        1.2
+      ]
+    },
+    "roundabout-center": {
+      "label": "회전교차로 가운데",
+      "file": "roundabout-center.svg",
+      "box": [
+        -0.8,
+        -0.8,
+        1.6,
+        1.6
+      ]
+    },
+    "sign": {
+      "label": "지붕의 표시판",
+      "file": "sign.svg",
+      "box": [
+        -0.3,
+        -0.3,
+        0.6,
+        0.6
+      ]
+    },
+    "mark-circle": {
+      "label": "유형 표시: 동그라미",
+      "file": "mark-circle.svg",
+      "box": [
+        -1.1,
+        -1.1,
+        2.2,
+        2.2
+      ],
+      "note": "검은색으로 그리면 필요한 색으로 바뀐다"
+    },
+    "mark-tri": {
+      "label": "유형 표시: 세모",
+      "file": "mark-tri.svg",
+      "box": [
+        -1.1,
+        -1.1,
+        2.2,
+        2.2
+      ],
+      "note": "검은색으로 그리면 필요한 색으로 바뀐다"
+    },
+    "mark-square": {
+      "label": "유형 표시: 네모",
+      "file": "mark-square.svg",
+      "box": [
+        -1.1,
+        -1.1,
+        2.2,
+        2.2
+      ],
+      "note": "검은색으로 그리면 필요한 색으로 바뀐다"
+    },
+    "mark-cross": {
+      "label": "유형 표시: 십자",
+      "file": "mark-cross.svg",
+      "box": [
+        -1.1,
+        -1.1,
+        2.2,
+        2.2
+      ],
+      "note": "검은색으로 그리면 필요한 색으로 바뀐다"
+    },
+    "ground": {
+      "label": "땅 전체 그림(무작위 지도의 바탕)",
+      "file": null,
+      "box": null,
+      "note": "지도 전체에 늘려 깐다. 강과 산은 그 위에 그려진다"
+    },
+    "hill": {
+      "label": "산",
+      "file": null,
+      "box": null,
+      "note": "산이 차지하는 네모 영역에 맞춰 늘린다"
+    },
+    "road-texture": {
+      "label": "도로 질감",
+      "file": null,
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "note": "한 칸을 반복한다"
+    },
+    "rail": {
+      "label": "철로 한 칸",
+      "file": null,
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "note": "가로로 반복한다"
+    },
+    "water-texture": {
+      "label": "강 질감",
+      "file": null,
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "note": "한 칸을 반복한다"
+    }
+  }
+}

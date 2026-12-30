@@ -1,0 +1,87 @@
+{
+  "types": [
+    {
+      "name": "동그라미",
+      "main": "#e98f7e",
+      "light": "#f3ac9d",
+      "dark": "#c26f60",
+      "deep": "#a65a4d",
+      "shape": "circle"
+    },
+    {
+      "name": "세모",
+      "main": "#7c9dd0",
+      "light": "#9eb8e1",
+      "dark": "#5d7cad",
+      "deep": "#4b6692",
+      "shape": "tri"
+    },
+    {
+      "name": "네모",
+      "main": "#ecc064",
+      "light": "#f5d68f",
+      "dark": "#c4983f",
+      "deep": "#a57d2f",
+      "shape": "square"
+    },
+    {
+      "name": "십자",
+      "main": "#a98bc7",
+      "light": "#c3abdb",
+      "dark": "#876aa5",
+      "deep": "#6f558a",
+      "shape": "cross"
+    }
+  ],
+  "land": {
+    "base": "#f3ecda",
+    "contours": [
+      "#e6e8d0",
+      "#d9e0c5",
+      "#cdd8b8"
+    ],
+    "locked": "#c4cfb2",
+    "lockedOpacity": 0.66,
+    "water": "#9cc1ca",
+    "waterShade": "#84adb8",
+    "waterLight": "#afced5",
+    "bank": "#fbf5e4",
+    "hill": [
+      "#cfc3a4",
+      "#dccfb0",
+      "#e9dfc4"
+    ],
+    "hillSide": [
+      "#b3a685",
+      "#c0b290",
+      "#cdc0a0"
+    ],
+    "hillDark": "#a29574",
+    "treeDensity": 0.11
+  },
+  "road": {
+    "color": "#565b62",
+    "width": 0.54,
+    "edgeColor": "#ffffff",
+    "edgeWidth": 0,
+    "lineColor": "#fff3c9",
+    "lineWidth": 0,
+    "closing": "#d2443a",
+    "bridge": "#fbf7ec",
+    "bridgeWidth": 0.78,
+    "connector": "#cfccc3",
+    "connectorWidth": 0.44,
+    "ringCenter": "#cdd8b8",
+    "overpass": "#7a8088",
+    "overpassEdge": "#fbf7ec",
+    "rail": "#8b9096",
+    "railTie": "#c3bba8"
+  },
+  "misc": {
+    "ink": "#3b4046",
+    "white": "#fffdf6",
+    "alert": "#d2443a",
+    "shadow": "rgba(66,78,66,.26)",
+    "shadowOpacity": 0.24
+  }
+}
