@@ -4,7 +4,7 @@
   "slots": {
     "house": {
       "label": "집",
-      "file": "house.svg",
+      "file": null,
       "box": [
         -0.2,
         -0.2,
@@ -21,7 +21,7 @@
     },
     "house-shadow": {
       "label": "집 그림자",
-      "file": "house-shadow.svg",
+      "file": null,
       "box": [
         0,
         0,
@@ -32,7 +32,7 @@
     },
     "building-office": {
       "label": "작은 건물: 회사",
-      "file": "building-office.svg",
+      "file": null,
       "box": [
         -0.2,
         -0.3,
@@ -48,7 +48,7 @@
     },
     "building-store": {
       "label": "작은 건물: 상점",
-      "file": "building-store.svg",
+      "file": null,
       "box": [
         -0.2,
         -0.3,
@@ -64,7 +64,7 @@
     },
     "building-mall": {
       "label": "큰 건물: 쇼핑센터",
-      "file": "building-mall.svg",
+      "file": null,
       "box": [
         -0.3,
         -0.5,
@@ -80,7 +80,7 @@
     },
     "building-station": {
       "label": "기차역",
-      "file": "building-station.svg",
+      "file": null,
       "box": [
         -0.2,
         -0.2,
@@ -96,7 +96,7 @@
     },
     "building-small-shadow": {
       "label": "작은 건물 그림자",
-      "file": "building-small-shadow.svg",
+      "file": null,
       "box": [
         0,
         0.2,
@@ -106,7 +106,7 @@
     },
     "building-mall-shadow": {
       "label": "큰 건물 그림자",
-      "file": "building-mall-shadow.svg",
+      "file": null,
       "box": [
         0,
         0.2,
@@ -116,7 +116,7 @@
     },
     "building-station-shadow": {
       "label": "기차역 그림자",
-      "file": "building-station-shadow.svg",
+      "file": null,
       "box": [
         0,
         0.2,
@@ -126,7 +126,7 @@
     },
     "lot-small": {
       "label": "터와 주차장 2×3칸",
-      "file": "lot-small.svg",
+      "file": null,
       "box": [
         0,
         0,
@@ -136,7 +136,7 @@
     },
     "lot-double": {
       "label": "터와 주차장 4×3칸",
-      "file": "lot-double.svg",
+      "file": null,
       "box": [
         0,
         0,
@@ -146,7 +146,7 @@
     },
     "lot-station": {
       "label": "역 터 3×2칸(주차장 아래)",
-      "file": "lot-station.svg",
+      "file": null,
       "box": [
         0,
         0,
@@ -156,7 +156,7 @@
     },
     "lot-station-flip": {
       "label": "역 터 3×2칸(주차장 위)",
-      "file": "lot-station-flip.svg",
+      "file": null,
       "box": [
         0,
         0,
@@ -166,7 +166,7 @@
     },
     "car": {
       "label": "자동차(오른쪽을 본 모습)",
-      "file": "car.svg",
+      "file": null,
       "box": [
         -0.25,
         -0.15,
@@ -178,7 +178,7 @@
     },
     "car-rider": {
       "label": "태운 사람 표시",
-      "file": "car-rider.svg",
+      "file": null,
       "box": [
         -0.25,
         -0.15,
@@ -188,7 +188,7 @@
     },
     "car-shadow": {
       "label": "자동차 그림자",
-      "file": "car-shadow.svg",
+      "file": null,
       "box": [
         -0.25,
         -0.15,
@@ -198,7 +198,7 @@
     },
     "person-0": {
       "label": "기다리는 사람 1",
-      "file": "person-0.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -208,7 +208,7 @@
     },
     "person-1": {
       "label": "기다리는 사람 2",
-      "file": "person-1.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -218,7 +218,7 @@
     },
     "person-2": {
       "label": "기다리는 사람 3",
-      "file": "person-2.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -228,7 +228,7 @@
     },
     "person-3": {
       "label": "기다리는 사람 4",
-      "file": "person-3.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -238,7 +238,7 @@
     },
     "person-4": {
       "label": "기다리는 사람 5",
-      "file": "person-4.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -248,7 +248,7 @@
     },
     "person-hot": {
       "label": "한도를 넘은 사람",
-      "file": "person-hot.svg",
+      "file": null,
       "box": [
         -0.15,
         -0.35,
@@ -258,7 +258,7 @@
     },
     "tree-0": {
       "label": "나무 1",
-      "file": "tree-0.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -268,7 +268,7 @@
     },
     "tree-1": {
       "label": "나무 2",
-      "file": "tree-1.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -278,7 +278,7 @@
     },
     "tree-2": {
       "label": "나무 3",
-      "file": "tree-2.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -288,7 +288,7 @@
     },
     "tree-3": {
       "label": "나무 4",
-      "file": "tree-3.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -298,7 +298,7 @@
     },
     "tree-4": {
       "label": "나무 5",
-      "file": "tree-4.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -308,7 +308,7 @@
     },
     "tree-5": {
       "label": "나무 6",
-      "file": "tree-5.svg",
+      "file": null,
       "box": [
         -0.1,
         -0.1,
@@ -318,7 +318,7 @@
     },
     "train": {
       "label": "열차(오른쪽 끝이 머리)",
-      "file": "train.svg",
+      "file": null,
       "box": [
         -5.6,
         -0.6,
@@ -328,7 +328,7 @@
     },
     "roundabout-center": {
       "label": "회전교차로 가운데",
-      "file": "roundabout-center.svg",
+      "file": null,
       "box": [
         -0.8,
         -0.8,
@@ -338,7 +338,7 @@
     },
     "sign": {
       "label": "지붕의 표시판",
-      "file": "sign.svg",
+      "file": null,
       "box": [
         -0.3,
         -0.3,
@@ -348,7 +348,7 @@
     },
     "mark-circle": {
       "label": "유형 표시: 동그라미",
-      "file": "mark-circle.svg",
+      "file": null,
       "box": [
         -1.1,
         -1.1,
@@ -359,7 +359,7 @@
     },
     "mark-tri": {
       "label": "유형 표시: 세모",
-      "file": "mark-tri.svg",
+      "file": null,
       "box": [
         -1.1,
         -1.1,
@@ -370,7 +370,7 @@
     },
     "mark-square": {
       "label": "유형 표시: 네모",
-      "file": "mark-square.svg",
+      "file": null,
       "box": [
         -1.1,
         -1.1,
@@ -381,7 +381,7 @@
     },
     "mark-cross": {
       "label": "유형 표시: 십자",
-      "file": "mark-cross.svg",
+      "file": null,
       "box": [
         -1.1,
         -1.1,
