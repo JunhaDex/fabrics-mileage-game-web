@@ -20,7 +20,7 @@ pnpm install
 pnpm dev
 ```
 
-Docker로 실행하려면 `docker compose up --build`를 씁니다. 포트는 `PORT`로 바꿉니다.
+Docker로 실행하려면 `docker compose up --build`를 씁니다. 포트는 기본값 3020이며 `PORT`로 바꿉니다.
 
 ## 그림 바꾸기
 

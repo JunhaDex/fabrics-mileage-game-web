@@ -42,7 +42,7 @@
 pnpm install
 pnpm dev                      # 개발 서버 (apps/web)
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
-docker compose up --build     # 운영 이미지로 실행 (PORT 기본값 3000)
+docker compose up --build     # 운영 이미지로 실행 (PORT 기본값 3020)
 ```
 
 ## todo 관리
