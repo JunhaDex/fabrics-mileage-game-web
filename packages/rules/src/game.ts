@@ -18,6 +18,7 @@ import {
   type Reject,
 } from './board.ts';
 import type { BuildingKind, BuildingSpec, Bundle, Config } from './config.ts';
+import { grow, newGrowth, seedCity, type Growth, type GrowthContext } from './growth.ts';
 import { activeRect, generateMap, gridRows, parseGrid, type Cell, type Grid, type Rect } from './grid.ts';
 import { copyEntrances, siteEntrances, type Entrance, type Site } from './layout.ts';
 import { between, int, makeRng, type Rng } from './random.ts';
@@ -48,6 +49,8 @@ export type Player = {
   rng: Rng;
   // 건물마다 다음 사람이 올 때까지 남은 초. 아직 정하지 않은 건물은 비어 있다.
   timers: number[];
+  // 도시의 성장(SPEC 5절). 시작 번호로 만든 판에만 있다.
+  growth: Growth | null;
 };
 
 export type Game = {
@@ -180,7 +183,7 @@ function makeGame(config: Config, grid: Grid, o: Omit<CreateOptions, 'grid'>, ow
     for (const h of o.houses ?? []) addHouse(board, h);
     for (const s of o.sites ?? []) addSite(board, toSite(config, s));
     // 모든 플레이어가 같은 흐름에서 시작해 같은 배치면 같은 수요를 받는다. 상태는 따로 가진다.
-    players.push({ board, traffic: newTraffic(grid), score: 0, over: false, choice: null, rng: makeRng(seed, DEMAND_STREAM), timers: [] });
+    players.push({ board, traffic: newTraffic(grid), score: 0, over: false, choice: null, rng: makeRng(seed, DEMAND_STREAM), timers: [], growth: null });
   }
   return { config, grid, mode: o.mode ?? 'single', seed, auto: o.auto ?? true, rng: makeRng(seed, OFFER_STREAM), players, ticks: 0, carry: 0 };
 }
@@ -192,7 +195,7 @@ export function createGame(config: Config, o: CreateOptions): Game {
   return makeGame(config, parseGrid(o.grid), o, owned);
 }
 
-// 시작 번호로 판을 만든다. 시작 배치(첫 건물과 집)는 도시의 성장 규칙(SPEC 5절)이 맡는다.
+// 시작 번호로 판을 만든다. 모든 플레이어가 같은 시작 배치(첫 건물과 집, SPEC 2절)로 시작하고 도시가 저절로 자란다.
 export function createRandomGame(config: Config, o: RandomOptions): Game {
   let grid: Grid;
   if (o.grid) grid = parseGrid(o.grid);
@@ -200,7 +203,16 @@ export function createRandomGame(config: Config, o: RandomOptions): Game {
   else throw new Error(`고정 지도 ${config.map}의 grid를 넘겨야 한다`);
   const r = config.rules;
   const owned: Inventory = { roads: r.startRoads, bridges: r.startBridges, overpasses: 0, roundabouts: 0 };
-  return makeGame(config, grid, { seed: o.seed, players: o.players, mode: o.mode, auto: true }, owned);
+  const g = makeGame(config, grid, { seed: o.seed, players: o.players, mode: o.mode, auto: true }, owned);
+  for (const p of g.players) {
+    p.growth = newGrowth(config, grid, g.seed);
+    seedCity(p.growth, p.board, growthContext(g));
+  }
+  return g;
+}
+
+function growthContext(g: Game): GrowthContext {
+  return { config: g.config, active: activeArea(g), week: weekIndex(g), mode: g.mode };
 }
 
 export function gameTime(g: Game): number {
@@ -317,6 +329,7 @@ function tick(g: Game): void {
     const before = trainHeads(p.traffic);
     p.score += stepTraffic(p.traffic, p.board, g.config);
     if (g.auto) {
+      if (p.growth) grow(p.growth, p.board, growthContext(g));
       request(g, p, week);
       stationArrivals(g, p, before);
     }
