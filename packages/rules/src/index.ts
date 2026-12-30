@@ -7,7 +7,8 @@ export type { Entrance, Site } from './layout.ts';
 export { siteEntrances } from './layout.ts';
 export type { Building, House, Inventory, Overpass, Reject, Roundabout } from './board.ts';
 export { canPlaceHouse, canPlaceSite } from './board.ts';
-export type { Command, CommandResult, CreateOptions, Game, Mode, PlayerView, RandomOptions, SiteInput, Snapshot } from './game.ts';
+export type { BuildingView, Command, CommandResult, CreateOptions, Game, Mode, PlayerView, RandomOptions, SiteInput, Snapshot } from './game.ts';
+export type { CarState, CarView, TrainView } from './traffic.ts';
 export {
   activeArea,
   advance,

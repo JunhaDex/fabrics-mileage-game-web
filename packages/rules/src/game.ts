@@ -20,10 +20,23 @@ import type { BuildingKind, Config } from './config.ts';
 import { activeRect, generateMap, gridRows, parseGrid, type Cell, type Grid, type Rect } from './grid.ts';
 import { copyEntrances, siteEntrances, type Entrance, type Site } from './layout.ts';
 import { makeRng, type Rng } from './random.ts';
+import {
+  busyCells,
+  carsOut,
+  carViews,
+  closedCrossings,
+  newTraffic,
+  parkedAt,
+  stepTraffic,
+  trainViews,
+  type CarView,
+  type Traffic,
+  type TrainView,
+} from './traffic.ts';
 
 export type Mode = 'single' | 'multi';
 
-export type Player = { board: Board; score: number; over: boolean };
+export type Player = { board: Board; traffic: Traffic; score: number; over: boolean };
 
 export type Game = {
   config: Config;
@@ -116,6 +129,11 @@ export type Snapshot = {
     // 고가도로의 두 끝 칸.
     overpasses: [Cell, Cell][];
     erasing: Cell[];
+    // 집 밖에 있는 자동차. 주차한 차는 입구 칸에 있다.
+    cars: CarView[];
+    // 지금 지나는 열차와 닫힌 건널목 칸.
+    trains: TrainView[];
+    closed: Cell[];
   }[];
 };
 
@@ -136,7 +154,7 @@ function makeGame(config: Config, grid: Grid, o: Omit<CreateOptions, 'grid'>, ow
     const board = newBoard(grid, owned);
     for (const h of o.houses ?? []) addHouse(board, h);
     for (const s of o.sites ?? []) addSite(board, toSite(config, s));
-    players.push({ board, score: 0, over: false });
+    players.push({ board, traffic: newTraffic(grid), score: 0, over: false });
   }
   return { config, grid, mode: o.mode ?? 'single', seed, auto: o.auto ?? true, rng: makeRng(seed), players, ticks: 0, carry: 0 };
 }
@@ -172,8 +190,13 @@ export function activeArea(g: Game): Rect {
   return activeRect(g.grid, g.config.rules, weekIndex(g));
 }
 
+// 지우기를 먼저 처리해(지나갈 차가 남은 칸은 미룬다) 새로 나가는 차가 지워진 칸을 쓰지 않게 한다.
 function tick(g: Game): void {
-  for (const p of g.players) flushErase(p.board);
+  for (const p of g.players) {
+    const busy = busyCells(p.traffic);
+    flushErase(p.board, i => busy.has(i));
+    p.score += stepTraffic(p.traffic, p.board, g.config);
+  }
   g.ticks++;
 }
 
@@ -238,8 +261,8 @@ export function view(g: Game, player: number): PlayerView {
     over: p.over,
     choice: null,
     inventory: inventory(p.board),
-    carsOut: 0,
-    buildings: p.board.buildings.map(b => ({ waiting: b.waiting, parked: 0, warning: b.warning })),
+    carsOut: carsOut(p.traffic),
+    buildings: p.board.buildings.map((b, i) => ({ waiting: b.waiting, parked: parkedAt(p.traffic, i), warning: b.warning })),
   };
 }
 
@@ -281,6 +304,9 @@ export function snapshot(g: Game): Snapshot {
         roundabouts: [...b.roundabouts.values()].map(r => [r.x, r.y] as Cell),
         overpasses: [...b.overpasses.values()].map(o => [[...o.from], [...o.to]] as [Cell, Cell]),
         erasing: [...b.erasing].map(i => cellAt(g.grid, i)),
+        cars: carViews(p.traffic, g.grid),
+        trains: trainViews(p.traffic, g.config.rules),
+        closed: closedCrossings(p.traffic, b, g.config.rules).map(i => cellAt(g.grid, i)),
       };
     }),
   };

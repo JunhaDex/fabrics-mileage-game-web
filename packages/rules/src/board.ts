@@ -339,8 +339,8 @@ function squareCells(g: Grid, center: number): number[] {
   return out;
 }
 
-// 가운데를 둘러싼 고리 8칸을 한 바퀴 도는 순서.
-const RING: Cell[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+// 가운데를 둘러싼 고리 8칸을 한 바퀴 도는 순서. 화면(y가 아래로 는다)에서 시계 방향이다.
+export const RING: Cell[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
 // 놓을 칸을 본다. 땅이어야 하고, 아무것도 차지하지 않았고, 지우는 중이 아니어야 한다. 도로는 있어도 된다.
 function buildable(b: Board, active: Rect, x: number, y: number): Reject | null {
