@@ -4,6 +4,8 @@ ARG NODE_VERSION=24-slim
 
 FROM node:${NODE_VERSION} AS builder
 WORKDIR /app
+# 1이면 운영 빌드에 디버그 패널을 넣는다(SPEC 12절). 값은 빌드할 때 화면 코드에 박힌다.
+ARG NEXT_PUBLIC_DEBUG_PANEL
 COPY . .
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     corepack enable pnpm && pnpm install --frozen-lockfile

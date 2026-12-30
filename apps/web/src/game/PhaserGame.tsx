@@ -1,16 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import * as Phaser from 'phaser';
 import { createRandomGame, type Bundle } from '@mileage/rules';
 import { assetLoads, tintSvg, type Load, type Theme } from './assets';
 import type { GameData } from './Board';
 import { BoardScene } from './BoardScene';
+import { applyEdits, readEdits, type Edits, type Json } from './debugConfig';
+import { loadEditsRaw } from './debugStorage';
 import { CHOOSE_EVENT, EventBus, HUD_EVENT, PAUSE_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
 import { bundleItems } from './flow';
 import { TOOLS, type Tool } from './reasons';
 
 const DATA = '/data/';
+
+// 디버그 패널은 개발 서버에서 늘 넣고, 운영 빌드에서는 NEXT_PUBLIC_DEBUG_PANEL=1로 빌드할 때만 넣는다 (SPEC 12절).
+// 값은 빌드할 때 박히므로 꺼진 빌드에는 패널 코드가 들어가지 않는다.
+const DEBUG = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_DEBUG_PANEL === '1';
+const DebugPanel = DEBUG ? dynamic(() => import('./DebugPanel'), { ssr: false }) : null;
 
 // 거절 이유를 보여 주는 시간(밀리초).
 const TOAST_MS = 2000;
@@ -101,6 +109,11 @@ export default function PhaserGame({ data, seed, best, onOver, onRestart, onQuit
   const colors: Colors = { ink: String(data.theme.misc.ink), white: String(data.theme.misc.white) };
   const over = hud?.over ?? false;
   const single = (hud?.mode ?? 'single') === 'single';
+  // 파일의 설정과 디버그 패널에서 고친 값. 판마다 이 컴포넌트를 새로 만들므로,
+  // 고친 값은 판을 만들 때 한 번 읽어 다음 판부터 적용된다 (SPEC 12절).
+  const base = data.config as unknown as Json;
+  const [edits, setEdits] = useState<Edits>(() => (DEBUG ? readEdits(loadEditsRaw(), base) : {}));
+  const [config] = useState(() => applyEdits(data.config, edits));
 
   useEffect(() => {
     let game: Phaser.Game | null = null;
@@ -126,7 +139,7 @@ export default function PhaserGame({ data, seed, best, onOver, onRestart, onQuit
     EventBus.on(REJECT_EVENT, onReject);
 
     (async () => {
-      const { config, theme, manifest, grid } = data;
+      const { theme, manifest, grid } = data;
       const prepared = await prepare(assetLoads(manifest, theme, `${DATA}assets/`), theme);
       urls = prepared.urls;
       if (cancelled || !parent.current) return;
@@ -154,7 +167,7 @@ export default function PhaserGame({ data, seed, best, onOver, onRestart, onQuit
       game?.destroy(true);
       for (const u of urls) URL.revokeObjectURL(u);
     };
-  }, [data, seed, onOver]);
+  }, [data, config, seed, onOver]);
 
   // 판은 이 값을 따라 시간을 멈춘다.
   useEffect(() => {
@@ -257,7 +270,7 @@ export default function PhaserGame({ data, seed, best, onOver, onRestart, onQuit
                 className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border p-3 text-sm font-medium tabular-nums motion-safe:transition-transform motion-safe:active:scale-95"
                 style={{ borderColor: colors.ink }}
               >
-                {bundleItems(data.config.bundles[name] ?? {}).map((item) => (
+                {bundleItems(config.bundles[name] ?? {}).map((item) => (
                   <span key={item.key}>
                     {ITEM_NAMES[item.key]} +{item.count}
                   </span>
@@ -298,6 +311,9 @@ export default function PhaserGame({ data, seed, best, onOver, onRestart, onQuit
         </Dialog>
       )}
 
+      {DebugPanel && (
+        <DebugPanel base={base} edits={edits} seed={seed} colors={colors} onEdits={setEdits} onRestart={onRestart} />
+      )}
       {error && (
         <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-sm">
           {error}
