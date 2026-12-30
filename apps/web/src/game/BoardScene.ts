@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { advance, command, snapshot, type Cell, type Command, type Config, type Game, type Snapshot } from '@mileage/rules';
 import { parseColor, planSlot, siteSlots, type CellRect, type Load, type Manifest, type Plan, type Theme } from './assets';
 import { clampCam, edgeMarker, fitCam, panCam, toScreen, toWorld, zoomCam, type Cam, type Point } from './camera';
-import { EventBus, HUD_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
+import { CHOOSE_EVENT, EventBus, HUD_EVENT, PAUSE_EVENT, REJECT_EVENT, TOOL_EVENT, type Hud } from './EventBus';
 import { idle, pointerCancel, pointerDown, pointerMove, pointerUp, wheel, type Action, type Gesture, type PointerIn } from './gesture';
 import { runAll, type Tool } from './reasons';
 import { boardMap, extendStroke, finishStroke, freshCells, line, startStroke, strokeCommands, type Stroke } from './stroke';
@@ -57,6 +57,8 @@ export class BoardScene extends Phaser.Scene {
   private work: Work | null = null;
   private last: Snapshot | null = null;
   private reduced = false;
+  // 플레이어가 멈춘 동안에는 시간을 넘기지 않고 입력도 받지 않는다 (SPEC 11절).
+  private halted = false;
   private clock = 0;
 
   constructor(data: BoardData) {
@@ -111,11 +113,25 @@ export class BoardScene extends Phaser.Scene {
       this.work = null;
     };
     EventBus.on(TOOL_EVENT, onTool);
+    const onPause = (on: boolean) => {
+      this.halted = on;
+      if (on) {
+        this.work = null;
+        this.feed(pointerCancel(this.gesture));
+      }
+    };
+    EventBus.on(PAUSE_EVENT, onPause);
+    const onChoose = (index: number) => {
+      command(this.data0.game, 0, { type: 'choose', index });
+    };
+    EventBus.on(CHOOSE_EVENT, onChoose);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this);
       motion.removeEventListener('change', onMotion);
       EventBus.off(TOOL_EVENT, onTool);
+      EventBus.off(PAUSE_EVENT, onPause);
+      EventBus.off(CHOOSE_EVENT, onChoose);
     });
   }
 
@@ -143,6 +159,7 @@ export class BoardScene extends Phaser.Scene {
 
   private feed([g, actions]: [Gesture, Action[]]) {
     this.gesture = g;
+    if (this.halted) actions = actions.filter((a) => a.type === 'cancel');
     for (const a of actions) this.act(a);
   }
 
@@ -218,8 +235,10 @@ export class BoardScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     const dt = delta / 1000;
-    this.clock += dt;
-    advance(this.data0.game, Math.min(dt, MAX_FRAME));
+    if (!this.halted) {
+      this.clock += dt;
+      advance(this.data0.game, Math.min(dt, MAX_FRAME));
+    }
     if (this.shown.zoom !== this.cam.zoom) {
       const k = this.reduced ? 1 : 1 - Math.exp(-ZOOM_EASE * dt);
       const zoom = this.shown.zoom + (this.cam.zoom - this.shown.zoom) * k;
@@ -330,7 +349,15 @@ export class BoardScene extends Phaser.Scene {
 
   private emitHud(s: Snapshot) {
     const p = s.players[0];
-    const hud: Hud = { score: p.score, week: s.week, paused: s.paused, over: p.over, inventory: { ...p.inventory } };
+    const hud: Hud = {
+      mode: s.mode,
+      score: p.score,
+      week: s.week,
+      paused: s.paused,
+      over: p.over,
+      choice: p.choice ? [...p.choice] : null,
+      inventory: { ...p.inventory },
+    };
     const key = JSON.stringify(hud);
     if (key === this.hud) return;
     this.hud = key;
