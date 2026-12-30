@@ -50,7 +50,7 @@ export default function DebugPanel({ base, edits, seed, colors, onEdits, onResta
   const style = { borderColor: colors.ink, background: colors.white, color: colors.ink };
 
   return (
-    <div className="absolute right-3 top-3 z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col rounded border text-xs" style={style}>
+    <div className="absolute right-3 top-16 z-10 flex max-h-[calc(100dvh-10rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col rounded border text-xs" style={style}>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-9 items-center justify-between px-2 font-medium">
         <span>디버그</span>
         <span className="tabular-nums">시작 번호 {seed ?? '-'}</span>
