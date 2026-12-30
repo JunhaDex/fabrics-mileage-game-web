@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import data from '../../../data/config.json' with { type: 'json' };
 import sample from '../../../data/maps/sample.json' with { type: 'json' };
 import type { Config } from './config.ts';
-import { advance, createGame, createRandomGame, snapshot } from './game.ts';
+import { advance, command, createGame, createRandomGame, snapshot, view } from './game.ts';
 import { activeRect, generateMap, gridRows, parseGrid } from './grid.ts';
 
 const config: Config = data;
@@ -32,7 +32,11 @@ describe('지도', () => {
 
   it('판의 시간이 주를 넘기면 활성 영역이 넓어진다', () => {
     const g = createGame(config, { grid: sample.grid });
-    advance(g, rules.single.week * rules.levelWeeks[1] + 0.05);
+    // 싱글은 주마다 고를 때까지 멈추므로 첫 번째 묶음을 바로 고르며 진행한다.
+    for (let k = 0; k <= Math.round((rules.single.week * rules.levelWeeks[1]) / rules.step); k++) {
+      advance(g, rules.step);
+      if (view(g, 0).choice) command(g, 0, { type: 'choose', index: 0 });
+    }
     expect(snapshot(g).active.w).toBe(rules.levels[1][0]);
   });
 });

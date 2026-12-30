@@ -481,6 +481,9 @@ function moveCar(t: Traffic, b: Board, c: Car, cfg: Config): void {
     c.state = 'parked';
     c.load = r.loadTime;
     c.stuck = 0;
+    // 자동차가 도착하면 경고가 arrivalRelief만큼 준다 (SPEC 4절).
+    const bd = b.buildings[c.building];
+    bd.warning = Math.max(0, bd.warning - r.arrivalRelief);
     return;
   }
   if (c.state === 'back' && c.d >= c.cum[last] - EPS) goHome(t, c, r);

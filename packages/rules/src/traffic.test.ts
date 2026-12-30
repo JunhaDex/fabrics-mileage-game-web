@@ -28,6 +28,13 @@ const link = (g: Game, from: Cell, to: Cell) => command(g, 0, { type: 'link', fr
 const join = (g: Game) => {
   for (let x = 8; x < 15; x++) expect(link(g, [x, 9], [x + 1, 9]).ok).toBe(true);
 };
+// 싱글은 주마다 고를 때까지 멈추므로 첫 번째 묶음을 바로 고르며 진행한다.
+const pass = (g: Game, seconds: number) => {
+  for (let k = 0; k < Math.round(seconds / r.step); k++) {
+    advance(g, r.step);
+    if (view(g, 0).choice) command(g, 0, { type: 'choose', index: 0 });
+  }
+};
 const score = (g: Game) => view(g, 0).score;
 const carsOut = (g: Game) => view(g, 0).carsOut;
 const cars = (g: Game) => snapshot(g).players[0].cars;
@@ -168,7 +175,9 @@ describe('열차와 건널목', () => {
     let closedSeen = false;
     let running = false;
     for (let k = 0; k < (2 * r.trainEvery + 20) / r.step; k++) {
-      advance(g, r.step);
+      // 한도를 넘기면 경고가 차서 끝나므로 기다리는 사람을 한도로 채워 둔다.
+      setWaiting(g, 0, 0, config.buildings.small.limit);
+      pass(g, r.step);
       const s = snapshot(g).players[0];
       if (s.trains.length && !running) trains++;
       running = s.trains.length > 0;
@@ -187,9 +196,9 @@ describe('열차와 건널목', () => {
 
   it('첫 열차는 trainEvery초에 들어온다', () => {
     const g = make({ grid: railGrid() });
-    advance(g, r.trainEvery - 1);
+    pass(g, r.trainEvery - 1);
     expect(snapshot(g).players[0].trains).toEqual([]);
-    advance(g, 1.5);
+    pass(g, 1.5);
     const [t] = snapshot(g).players[0].trains;
     expect(t.dir).toEqual([0, 1]);
     expect(t.length).toBe(r.trainLength);

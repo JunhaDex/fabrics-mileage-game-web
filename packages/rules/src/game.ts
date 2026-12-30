@@ -5,6 +5,7 @@ import {
   cellAt,
   erase,
   flushErase,
+  index,
   inventory,
   isLinked,
   link,
@@ -16,10 +17,10 @@ import {
   type Inventory,
   type Reject,
 } from './board.ts';
-import type { BuildingKind, Config } from './config.ts';
+import type { BuildingKind, BuildingSpec, Bundle, Config } from './config.ts';
 import { activeRect, generateMap, gridRows, parseGrid, type Cell, type Grid, type Rect } from './grid.ts';
 import { copyEntrances, siteEntrances, type Entrance, type Site } from './layout.ts';
-import { makeRng, type Rng } from './random.ts';
+import { between, int, makeRng, type Rng } from './random.ts';
 import {
   busyCells,
   carsOut,
@@ -36,7 +37,18 @@ import {
 
 export type Mode = 'single' | 'multi';
 
-export type Player = { board: Board; traffic: Traffic; score: number; over: boolean };
+export type Player = {
+  board: Board;
+  traffic: Traffic;
+  score: number;
+  over: boolean;
+  // 이번 주에 고를 묶음 이름. 고르면 null이 된다.
+  choice: string[] | null;
+  // 수요 간격을 흔드는 난수. 플레이어마다 따로 두어 서로 섞이지 않는다.
+  rng: Rng;
+  // 건물마다 다음 사람이 올 때까지 남은 초. 아직 정하지 않은 건물은 비어 있다.
+  timers: number[];
+};
 
 export type Game = {
   config: Config;
@@ -45,6 +57,7 @@ export type Game = {
   seed: number;
   // false면 집, 건물, 사람이 저절로 생기지 않는다(합격 시험의 고정 배치).
   auto: boolean;
+  // 판 전체의 난수. 매주 모두에게 같은 묶음 두 개를 보여 줄 때 쓴다.
   rng: Rng;
   players: Player[];
   // 지난 step의 수. 시간은 ticks × step이다.
@@ -91,7 +104,7 @@ export type Command =
   | { type: 'roundabout'; at: Cell }
   | { type: 'choose'; index: number };
 
-export type CommandResult = { ok: true } | { ok: false; reason: Reject | 'over' | 'player' | 'unsupported' };
+export type CommandResult = { ok: true } | { ok: false; reason: Reject | 'over' | 'player' | 'unsupported' | 'no-choice' };
 
 export type BuildingView = { waiting: number; parked: number; warning: number };
 
@@ -111,12 +124,15 @@ export type Snapshot = {
   mode: Mode;
   time: number;
   week: number;
+  // 고를 묶음이 남아 시간이 멈췄는지.
+  paused: boolean;
   size: { w: number; h: number };
   rows: string[];
   active: Rect;
   players: {
     score: number;
     over: boolean;
+    choice: string[] | null;
     inventory: Inventory;
     houses: House[];
     sites: Site[];
@@ -137,6 +153,15 @@ export type Snapshot = {
   }[];
 };
 
+const EPS = 1e-9;
+// 난수 흐름의 용도 번호. 시작 번호와 합쳐 서로 다른 흐름을 만든다.
+const OFFER_STREAM = 1;
+const DEMAND_STREAM = 2;
+// 수요 간격의 흔들림 ±30%와 역에 한꺼번에 느는 사람 2~3명 (SPEC 4절).
+const JITTER = 0.3;
+const STATION_MIN = 2;
+const STATION_MAX = 3;
+
 function toSite(config: Config, s: SiteInput): Site {
   const { w, h } = config.buildings[s.kind];
   const parkingTop = s.parkingTop ?? false;
@@ -154,9 +179,10 @@ function makeGame(config: Config, grid: Grid, o: Omit<CreateOptions, 'grid'>, ow
     const board = newBoard(grid, owned);
     for (const h of o.houses ?? []) addHouse(board, h);
     for (const s of o.sites ?? []) addSite(board, toSite(config, s));
-    players.push({ board, traffic: newTraffic(grid), score: 0, over: false });
+    // 모든 플레이어가 같은 흐름에서 시작해 같은 배치면 같은 수요를 받는다. 상태는 따로 가진다.
+    players.push({ board, traffic: newTraffic(grid), score: 0, over: false, choice: null, rng: makeRng(seed, DEMAND_STREAM), timers: [] });
   }
-  return { config, grid, mode: o.mode ?? 'single', seed, auto: o.auto ?? true, rng: makeRng(seed), players, ticks: 0, carry: 0 };
+  return { config, grid, mode: o.mode ?? 'single', seed, auto: o.auto ?? true, rng: makeRng(seed, OFFER_STREAM), players, ticks: 0, carry: 0 };
 }
 
 // 정해진 배치로 판을 만든다.
@@ -190,29 +216,149 @@ export function activeArea(g: Game): Rect {
   return activeRect(g.grid, g.config.rules, weekIndex(g));
 }
 
-// 지우기를 먼저 처리해(지나갈 차가 남은 칸은 미룬다) 새로 나가는 차가 지워진 칸을 쓰지 않게 한다.
-function tick(g: Game): void {
+function specOf(g: Game, p: Player, building: number): BuildingSpec {
+  return g.config.buildings[p.board.sites[p.board.buildings[building].site].kind];
+}
+
+// 다음 사람이 올 때까지의 초. 평균은 requestEvery ÷ (rate × 주별 증가율)이다 (SPEC 4절).
+function requestGap(g: Game, p: Player, building: number, week: number): number {
+  const r = g.config.rules;
+  const growth = 1 + r[g.mode].rateGrowth * week;
+  return (r.requestEvery / (specOf(g, p, building).rate * growth)) * between(p.rng, 1 - JITTER, 1 + JITTER);
+}
+
+// 역이 아닌 건물에 사람이 한 명씩 는다. 역은 열차가 지날 때만 는다.
+function request(g: Game, p: Player, week: number): void {
+  const step = g.config.rules.step;
+  p.board.buildings.forEach((bd, i) => {
+    if (p.board.sites[bd.site].kind === 'station') return;
+    if (p.timers[i] === undefined) p.timers[i] = requestGap(g, p, i, week);
+    p.timers[i] -= step;
+    while (p.timers[i] <= EPS) {
+      bd.waiting++;
+      p.timers[i] += requestGap(g, p, i, week);
+    }
+  });
+}
+
+// 줄마다 달리는 열차의 머리 위치. 달리지 않으면 -Infinity다.
+function trainHeads(t: Traffic): number[] {
+  return t.trains.map(tr => (tr.running ? tr.head : -Infinity));
+}
+
+// 역의 본체가 붙은 철로 칸(철로 쪽 줄의 가운데)을 열차 머리가 이번 step에 지나면 사람이 2~3명 는다.
+function stationArrivals(g: Game, p: Player, before: number[]): void {
+  const b = p.board;
+  for (const bd of b.buildings) {
+    const s = b.sites[bd.site];
+    if (s.kind !== 'station') continue;
+    const x = s.x + Math.floor(s.w / 2);
+    const y = s.parkingTop ? s.y + s.h : s.y - 1;
+    if (y < 0 || y >= g.grid.h) continue;
+    for (const { line, k } of p.traffic.rail.get(index(g.grid, x, y)) ?? []) {
+      const tr = p.traffic.trains[line];
+      if (tr.running && before[line] < k && tr.head >= k) bd.waiting += STATION_MIN + int(p.rng, STATION_MAX - STATION_MIN + 1);
+    }
+  }
+}
+
+// 한도보다 많으면 경고가 1초에 1씩 차고, 아니면 recover씩 준다. graceTime에 이르면 그 플레이어는 끝난다.
+function warn(g: Game, p: Player): void {
+  const r = g.config.rules;
+  p.board.buildings.forEach((bd, i) => {
+    if (bd.waiting > specOf(g, p, i).limit) bd.warning = Math.min(r.graceTime, bd.warning + r.step);
+    else bd.warning = Math.max(0, bd.warning - r.recover * r.step);
+    if (bd.warning >= r.graceTime - EPS) p.over = true;
+  });
+}
+
+// 묶음 중 서로 다른 두 개. 묶음이 둘보다 적으면 있는 것만 보여 준다.
+function offer(g: Game): string[] {
+  const names = Object.keys(g.config.bundles);
+  if (names.length <= 2) return names;
+  const a = int(g.rng, names.length);
+  let c = int(g.rng, names.length - 1);
+  if (c >= a) c++;
+  return [names[a], names[c]];
+}
+
+function grant(p: Player, bundle: Bundle): void {
+  const o = p.board.owned;
+  o.roads += bundle.roads ?? 0;
+  o.bridges += bundle.bridges ?? 0;
+  o.overpasses += bundle.overpasses ?? 0;
+  o.roundabouts += bundle.roundabouts ?? 0;
+}
+
+// 새 주의 시작. 지난 선택을 고르지 않았으면 roads를, 보여 준 것 중에 없으면 첫 번째를 준다.
+function startWeek(g: Game): void {
+  const names = offer(g);
+  if (names.length === 0) return;
   for (const p of g.players) {
+    if (p.over) continue;
+    if (p.choice) grant(p, g.config.bundles[p.choice.includes('roads') ? 'roads' : p.choice[0]]);
+    p.choice = [...names];
+  }
+}
+
+// 고를 묶음이 남은 참가자가 있고 그 방식이 고르는 동안 멈추면 시간이 멈춘다.
+export function paused(g: Game): boolean {
+  return g.config.rules[g.mode].pauseOnChoice && g.players.some(p => !p.over && p.choice !== null);
+}
+
+// 지우기를 먼저 처리해(지나갈 차가 남은 칸은 미룬다) 새로 나가는 차가 지워진 칸을 쓰지 않게 한다.
+// 끝난 플레이어의 도시는 더 움직이지 않는다.
+function tick(g: Game): void {
+  const week = weekIndex(g);
+  for (const p of g.players) {
+    if (p.over) continue;
     const busy = busyCells(p.traffic);
     flushErase(p.board, i => busy.has(i));
+    const before = trainHeads(p.traffic);
     p.score += stepTraffic(p.traffic, p.board, g.config);
+    if (g.auto) {
+      request(g, p, week);
+      stationArrivals(g, p, before);
+    }
+    warn(g, p);
   }
   g.ticks++;
+  if (weekIndex(g) > week) startWeek(g);
 }
 
 // 게임 시간을 seconds만큼 step 단위로 진행한다. 나누어떨어지지 않는 나머지는 다음 진행에 넘긴다.
+// 멈추거나 판이 끝나면 남은 시간은 버린다.
 export function advance(g: Game, seconds: number): void {
   const step = g.config.rules.step;
+  if (paused(g) || finished(g)) {
+    g.carry = 0;
+    return;
+  }
   g.carry += seconds;
-  const n = Math.floor(g.carry / step + 1e-9);
+  const n = Math.floor(g.carry / step + EPS);
   g.carry = Math.max(0, g.carry - n * step);
-  for (let k = 0; k < n; k++) tick(g);
+  for (let k = 0; k < n; k++) {
+    tick(g);
+    if (paused(g) || finished(g)) {
+      g.carry = 0;
+      return;
+    }
+  }
+}
+
+function choose(g: Game, p: Player, i: number): CommandResult {
+  const name = p.choice?.[i];
+  if (name === undefined) return { ok: false, reason: 'no-choice' };
+  grant(p, g.config.bundles[name]);
+  p.choice = null;
+  return { ok: true };
 }
 
 export function command(g: Game, player: number, c: Command): CommandResult {
   const p = g.players[player];
   if (!p) return { ok: false, reason: 'player' };
   if (p.over) return { ok: false, reason: 'over' };
+  if (c.type === 'choose') return choose(g, p, c.index);
   let reason: Reject | null;
   switch (c.type) {
     case 'link':
@@ -259,7 +405,7 @@ export function view(g: Game, player: number): PlayerView {
     week: weekIndex(g) + 1,
     score: p.score,
     over: p.over,
-    choice: null,
+    choice: p.choice ? [...p.choice] : null,
     inventory: inventory(p.board),
     carsOut: carsOut(p.traffic),
     buildings: p.board.buildings.map((b, i) => ({ waiting: b.waiting, parked: parkedAt(p.traffic, i), warning: b.warning })),
@@ -273,6 +419,7 @@ export function snapshot(g: Game): Snapshot {
     mode: g.mode,
     time: gameTime(g),
     week: weekIndex(g) + 1,
+    paused: paused(g),
     size: { w: g.grid.w, h: g.grid.h },
     rows: gridRows(g.grid),
     active: activeArea(g),
@@ -295,6 +442,7 @@ export function snapshot(g: Game): Snapshot {
       return {
         score: p.score,
         over: p.over,
+        choice: p.choice ? [...p.choice] : null,
         inventory: inventory(b),
         houses: b.houses.map(h => ({ ...h })),
         sites: b.sites.map(s => ({ ...s, types: [...s.types], entrances: copyEntrances(s.entrances) })),

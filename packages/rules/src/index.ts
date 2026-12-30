@@ -18,6 +18,7 @@ export {
   finished,
   gameTime,
   linked,
+  paused,
   setWaiting,
   snapshot,
   view,
