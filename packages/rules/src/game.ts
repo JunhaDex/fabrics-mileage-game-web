@@ -9,6 +9,8 @@ import {
   isLinked,
   link,
   newBoard,
+  placeOverpass,
+  placeRoundabout,
   type Board,
   type House,
   type Inventory,
@@ -107,7 +109,12 @@ export type Snapshot = {
     sites: Site[];
     buildings: { site: number; type: number; waiting: number; warning: number }[];
     roads: Cell[];
+    // 지상의 도로 연결. 회전교차로 고리 안의 연결과 고가도로는 들지 않는다.
     links: [Cell, Cell][];
+    // 회전교차로의 가운데 칸.
+    roundabouts: Cell[];
+    // 고가도로의 두 끝 칸.
+    overpasses: [Cell, Cell][];
     erasing: Cell[];
   }[];
 };
@@ -191,6 +198,12 @@ export function command(g: Game, player: number, c: Command): CommandResult {
     case 'erase':
       reason = erase(p.board, c.at);
       break;
+    case 'roundabout':
+      reason = placeRoundabout(p.board, activeArea(g), c.at);
+      break;
+    case 'overpass':
+      reason = placeOverpass(p.board, activeArea(g), c.from, c.to);
+      break;
     default:
       return { ok: false, reason: 'unsupported' };
   }
@@ -243,7 +256,19 @@ export function snapshot(g: Game): Snapshot {
     players: g.players.map(p => {
       const b = p.board;
       const links: [Cell, Cell][] = [];
-      for (const [i, near] of b.adj) for (const n of near) if (i < n) links.push([cellAt(g.grid, i), cellAt(g.grid, n)]);
+      for (const [i, near] of b.adj) {
+        for (const n of near) {
+          if (i > n) continue;
+          const a = cellAt(g.grid, i);
+          const c = cellAt(g.grid, n);
+          // 이웃하지 않은 연결은 고가도로뿐이다.
+          if (Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1])) > 1) continue;
+          const oi = b.occupant.get(i);
+          const on = b.occupant.get(n);
+          if (oi?.kind === 'roundabout' && on?.kind === 'roundabout' && oi.center === on.center) continue;
+          links.push([a, c]);
+        }
+      }
       return {
         score: p.score,
         over: p.over,
@@ -253,6 +278,8 @@ export function snapshot(g: Game): Snapshot {
         buildings: b.buildings.map(x => ({ ...x })),
         roads: [...b.roads].map(i => cellAt(g.grid, i)),
         links,
+        roundabouts: [...b.roundabouts.values()].map(r => [r.x, r.y] as Cell),
+        overpasses: [...b.overpasses.values()].map(o => [[...o.from], [...o.to]] as [Cell, Cell]),
         erasing: [...b.erasing].map(i => cellAt(g.grid, i)),
       };
     }),

@@ -5,7 +5,7 @@ export type { Cell, Grid, Rect, Terrain } from './grid.ts';
 export { activeRect, generateMap, gridRows, parseGrid } from './grid.ts';
 export type { Entrance, Site } from './layout.ts';
 export { siteEntrances } from './layout.ts';
-export type { Building, House, Inventory, Reject } from './board.ts';
+export type { Building, House, Inventory, Overpass, Reject, Roundabout } from './board.ts';
 export { canPlaceHouse, canPlaceSite } from './board.ts';
 export type { Command, CommandResult, CreateOptions, Game, Mode, PlayerView, RandomOptions, SiteInput, Snapshot } from './game.ts';
 export {
